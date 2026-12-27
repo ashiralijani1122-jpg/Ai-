@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">CrewCall</string>
+    <string name="tagline">Four Voice-Reactive AI Specialists</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="privacy_face_hidden">Face Hidden • Voice Only</string>
+    <string name="tab_call">Call</string>
+    <string name="tab_collab">Collab</string>
+    <string name="tab_youtube">Studio</string>
+    <string name="tab_memory">Memory</string>
+    <string name="cd_mic_toggle">Toggle microphone voice input</string>
+    <string name="cd_privacy_shield">User face camera is disabled for privacy</string>
+    <string name="cd_stop_speaking">Interrupt speaking agent</string>
+    <string name="cd_end_call">End call session</string>
+    <string name="cd_more_options">Open quick actions and settings</string>
+    <string name="cd_send_message">Send message to active agent</string>
+    <string name="cd_hero_backdrop">Futuristic dark AI studio backdrop</string>
+    <string name="error_generic">Something went wrong. Please try again.</string>
+</resources>

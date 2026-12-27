@@ -1,0 +1,231 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidAgentId(agentId) {
+      return agentId in ['COORDINATOR', 'RESEARCH', 'CREATOR', 'VIDEO_EDITOR'];
+    }
+
+    function isValidLanguage(lang) {
+      return lang in ['AUTO', 'ROMAN_URDU', 'ENGLISH', 'URDU', 'HINDI'];
+    }
+
+    function isValidStringList(items, maxSize) {
+      return items is list &&
+        items.size() <= maxSize &&
+        (items.size() == 0 || items[0] is string);
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.preferredLanguage is string && isValidLanguage(data.preferredLanguage) &&
+        data.ttsRate is number && data.ttsRate >= 0.5 && data.ttsRate <= 2.0 &&
+        data.voiceEnabled is bool &&
+        data.rememberHistory is bool &&
+        (!('youtubeHandle' in data) || (data.youtubeHandle is string && data.youtubeHandle.size() <= 120)) &&
+        (!('youtubeChannelTitle' in data) || (data.youtubeChannelTitle is string && data.youtubeChannelTitle.size() <= 120)) &&
+        (!('youtubeSubscribers' in data) || (data.youtubeSubscribers is string && data.youtubeSubscribers.size() <= 60)) &&
+        (!('activeWorkspaceId' in data) || (data.activeWorkspaceId is string && data.activeWorkspaceId.size() <= 128));
+    }
+
+    function isValidAgentMessage(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.agentId is string && isValidAgentId(data.agentId) &&
+        data.role in ['USER', 'AGENT', 'SYSTEM'] &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 16000 &&
+        (!('sources' in data) || isValidStringList(data.sources, 10)) &&
+        (!('actionTag' in data) || (data.actionTag is string && data.actionTag.size() <= 80));
+    }
+
+    function isValidAgentTask(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.agentId is string && isValidAgentId(data.agentId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.summary is string && data.summary.size() <= 4000 &&
+        data.status in ['QUEUED', 'RUNNING', 'WAITING_APPROVAL', 'COMPLETED', 'CANCELLED', 'FAILED'];
+    }
+
+    function isValidYouTubeAudit(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.videoTitle is string && data.videoTitle.size() >= 1 && data.videoTitle.size() <= 200 &&
+        data.seoScore is int && data.seoScore >= 0 && data.seoScore <= 100 &&
+        data.ctrScore is int && data.ctrScore >= 0 && data.ctrScore <= 100 &&
+        data.verdict is string && data.verdict.size() >= 1 && data.verdict.size() <= 160 &&
+        (!('whatsRight' in data) || isValidStringList(data.whatsRight, 8)) &&
+        (!('whatsWrong' in data) || isValidStringList(data.whatsWrong, 8)) &&
+        (!('suggestedTitle' in data) || (data.suggestedTitle is string && data.suggestedTitle.size() <= 200)) &&
+        (!('suggestedTags' in data) || isValidStringList(data.suggestedTags, 15)) &&
+        (!('hookTip' in data) || (data.hookTip is string && data.hookTip.size() <= 800));
+    }
+
+    function isValidWorkspace(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.joinCode is string && data.joinCode.size() >= 4 && data.joinCode.size() <= 20 &&
+        isValidStringList(data.memberUids, 20) && data.memberUids.size() >= 1 &&
+        data.activeScript is string && data.activeScript.size() <= 16000 &&
+        data.videoTitle is string && data.videoTitle.size() <= 200 &&
+        data.editPlan is string && data.editPlan.size() <= 8000 &&
+        data.researchNotes is string && data.researchNotes.size() <= 12000 &&
+        data.lastEditedBy is string && data.lastEditedBy.size() <= 80 &&
+        data.lastEditedAgent is string && data.lastEditedAgent.size() <= 40;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'displayName', 'preferredLanguage', 'ttsRate', 'voiceEnabled', 'rememberHistory', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'preferredLanguage', 'ttsRate', 'voiceEnabled', 'rememberHistory', 'youtubeHandle', 'youtubeChannelTitle', 'youtubeSubscribers', 'activeWorkspaceId', 'createdAt', 'updatedAt']) &&
+        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredLanguage', 'ttsRate', 'voiceEnabled', 'rememberHistory', 'youtubeHandle', 'youtubeChannelTitle', 'youtubeSubscribers', 'activeWorkspaceId', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /messages/{messageId} {
+        allow get: if isOwner(userId) && isValidId(messageId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(messageId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'agentId', 'role', 'text', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'agentId', 'role', 'text', 'sources', 'actionTag', 'createdAt']) &&
+          incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+          isValidAgentMessage(incoming());
+
+        allow update: if isOwner(userId) &&
+          isValidId(messageId) &&
+          isValidAgentMessage(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().agentId == existing().agentId &&
+          incoming().role == existing().role &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['text', 'sources', 'actionTag']);
+
+        allow delete: if isOwner(userId) && isValidId(messageId);
+      }
+
+      match /tasks/{taskId} {
+        allow get: if isOwner(userId) && isValidId(taskId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(taskId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'agentId', 'title', 'summary', 'status', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'agentId', 'title', 'summary', 'status', 'createdAt', 'updatedAt']) &&
+          incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+          incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+          isValidAgentTask(incoming());
+
+        allow update: if isOwner(userId) &&
+          isValidId(taskId) &&
+          isValidAgentTask(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().agentId == existing().agentId &&
+          incoming().createdAt == existing().createdAt &&
+          !(existing().status in ['COMPLETED', 'CANCELLED']) &&
+          incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'summary', 'status', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(taskId);
+      }
+
+      match /youtube_audits/{auditId} {
+        allow get: if isOwner(userId) && isValidId(auditId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(auditId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'videoTitle', 'seoScore', 'ctrScore', 'verdict', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'videoTitle', 'seoScore', 'ctrScore', 'verdict', 'whatsRight', 'whatsWrong', 'suggestedTitle', 'suggestedTags', 'hookTip', 'createdAt']) &&
+          incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+          isValidYouTubeAudit(incoming());
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(auditId);
+      }
+    }
+
+    match /workspaces/{workspaceId} {
+      // Exact room-code lookup allowed for signed-in users to join a collaborative room (no PII stored)
+      allow get: if isSignedIn() && isValidId(workspaceId);
+      // List strictly restricted to rooms where requester is a member
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+        isValidId(workspaceId) &&
+        incoming().ownerId == request.auth.uid &&
+        request.auth.uid in incoming().memberUids &&
+        incoming().keys().hasAll(['ownerId', 'name', 'joinCode', 'memberUids', 'activeScript', 'videoTitle', 'editPlan', 'researchNotes', 'lastEditedBy', 'lastEditedAgent', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'name', 'joinCode', 'memberUids', 'activeScript', 'videoTitle', 'editPlan', 'researchNotes', 'lastEditedBy', 'lastEditedAgent', 'createdAt', 'updatedAt']) &&
+        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        isValidWorkspace(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(workspaceId) &&
+        isValidWorkspace(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().joinCode == existing().joinCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        (
+          // Action 1: Member live edit
+          (request.auth.uid in existing().memberUids &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['activeScript', 'videoTitle', 'editPlan', 'researchNotes', 'lastEditedBy', 'lastEditedAgent', 'updatedAt'])) ||
+          // Action 2: Owner manages room name / membership
+          (existing().ownerId == request.auth.uid &&
+            incoming().ownerId in incoming().memberUids &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'memberUids', 'updatedAt'])) ||
+          // Action 3: Signed-in user joins via exact room code (appends self only)
+          (!(request.auth.uid in existing().memberUids) &&
+            incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+            incoming().memberUids.hasAll(existing().memberUids) &&
+            request.auth.uid in incoming().memberUids &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']))
+        );
+
+      allow delete: if isSignedIn() && isValidId(workspaceId) && existing().ownerId == request.auth.uid;
+    }
+  }
+}

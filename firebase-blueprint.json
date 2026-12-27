@@ -1,0 +1,115 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user settings, language preferences, voice settings, and connected YouTube channel metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated Firebase UID." },
+        "displayName": { "type": "string", "description": "User display name." },
+        "preferredLanguage": { "type": "string", "enum": ["AUTO", "ROMAN_URDU", "ENGLISH", "URDU", "HINDI"] },
+        "ttsRate": { "type": "number", "description": "Text-to-speech playback rate (0.5 to 2.0)." },
+        "voiceEnabled": { "type": "boolean", "description": "Whether TTS voice responses are enabled." },
+        "rememberHistory": { "type": "boolean", "description": "Whether agents persist conversation context." },
+        "youtubeHandle": { "type": "string", "description": "Connected YouTube channel handle or URL." },
+        "youtubeChannelTitle": { "type": "string", "description": "Connected YouTube channel display title." },
+        "youtubeSubscribers": { "type": "string", "description": "Public subscriber count or summary." },
+        "activeWorkspaceId": { "type": "string", "description": "Active collaborative workspace room ID." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Write via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Write via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "preferredLanguage", "ttsRate", "voiceEnabled", "rememberHistory", "createdAt", "updatedAt"]
+    },
+    "AgentMessage": {
+      "title": "AgentMessage",
+      "description": "Independent conversation transcript entry scoped to a specific AI agent.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "agentId": { "type": "string", "enum": ["COORDINATOR", "RESEARCH", "CREATOR", "VIDEO_EDITOR"] },
+        "role": { "type": "string", "enum": ["USER", "AGENT", "SYSTEM"] },
+        "text": { "type": "string" },
+        "sources": { "type": "array", "description": "Up to 10 citation entries formatted as title|url." },
+        "actionTag": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Write via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "agentId", "role", "text", "createdAt"]
+    },
+    "AgentTask": {
+      "title": "AgentTask",
+      "description": "Tracked execution task and cross-agent delegation log.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "agentId": { "type": "string", "enum": ["COORDINATOR", "RESEARCH", "CREATOR", "VIDEO_EDITOR"] },
+        "title": { "type": "string" },
+        "summary": { "type": "string" },
+        "status": { "type": "string", "enum": ["QUEUED", "RUNNING", "WAITING_APPROVAL", "COMPLETED", "CANCELLED", "FAILED"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Write via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Write via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "agentId", "title", "summary", "status", "createdAt", "updatedAt"]
+    },
+    "YouTubeAudit": {
+      "title": "YouTubeAudit",
+      "description": "VidIQ-style AI video and channel SEO audit record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "videoTitle": { "type": "string" },
+        "seoScore": { "type": "integer" },
+        "ctrScore": { "type": "integer" },
+        "verdict": { "type": "string" },
+        "whatsRight": { "type": "array" },
+        "whatsWrong": { "type": "array" },
+        "suggestedTitle": { "type": "string" },
+        "suggestedTags": { "type": "array" },
+        "hookTip": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Write via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "videoTitle", "seoScore", "ctrScore", "verdict", "createdAt"]
+    },
+    "WorkspaceRoom": {
+      "title": "WorkspaceRoom",
+      "description": "Real-time multi-user collaborative workspace shared via room code.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "name": { "type": "string" },
+        "joinCode": { "type": "string" },
+        "memberUids": { "type": "array", "description": "Up to 20 collaborating user UIDs." },
+        "activeScript": { "type": "string" },
+        "videoTitle": { "type": "string" },
+        "editPlan": { "type": "string" },
+        "researchNotes": { "type": "string" },
+        "lastEditedBy": { "type": "string" },
+        "lastEditedAgent": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Write via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Write via FieldValue.serverTimestamp()." }
+      },
+      "required": ["ownerId", "name", "joinCode", "memberUids", "activeScript", "videoTitle", "editPlan", "researchNotes", "lastEditedBy", "lastEditedAgent", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-isolated user profile, settings, and YouTube channel metadata."
+    },
+    "/users/{userId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/AgentMessage" },
+      "description": "Owner-isolated independent conversation history for all four agents."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/AgentTask" },
+      "description": "Owner-isolated agent task queue and cross-agent delegation logs."
+    },
+    "/users/{userId}/youtube_audits/{auditId}": {
+      "schema": { "$ref": "#/entities/YouTubeAudit" },
+      "description": "Owner-isolated YouTube video and channel audit history."
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/WorkspaceRoom" },
+      "description": "Shared real-time collaborative workspace rooms accessible by invited room-code members."
+    }
+  }
+}
